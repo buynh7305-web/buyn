@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Block Deluxe</title>
+    <style>
+        :root {
+            --bg: #020617;
+            --grid-bg: #1e293b;
+            --cell-empty: #334155;
+            --neon: #22d3ee;
+            --purple: #818cf8;
+            --surface: rgba(30, 41, 59, 0.7);
+        }
+
+        body { 
+            font-family: 'Inter', -apple-system, sans-serif; 
+            display: flex; flex-direction: column; align-items: center; 
+            background: var(--bg);
+            background-image: radial-gradient(circle at 50% -20%, #1e1b4b, var(--bg));
+            color: white; margin: 0; 
+            overflow: hidden; touch-action: none;
+            height: 100vh;
+        }
+
+        #header { 
+            margin-top: 30px; 
+            text-align: center;
+            background: var(--surface);
+            padding: 15px 40px;
+            border-radius: 20px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.1);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+        }
+
+        #score { 
+            font-size: 36px; font-weight: 900; 
+            background: linear-gradient(to bottom, #fff, var(--neon));
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            line-height: 1;
+        }
+
+        #high-score { font-size: 12px; opacity: 0.6; text-transform: uppercase; letter-spacing: 1px; margin-top: 5px;}
+
+        #grid { 
+            display: grid; grid-template-columns: repeat(10, 8.5vw); 
+            gap: 1.2vw; background: var(--surface); padding: 12px; 
+            border-radius: 16px; margin-top: 25px;
+            backdrop-filter: blur(5px);
+            border: 1px solid rgba(255,255,255,0.05);
+            max-width: 380px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+        }
+
+        .cell { 
+            width: 8.5vw; height: 8.5vw; max-width: 32px; max-height: 32px;
+            background: var(--cell-empty); border-radius: 6px; 
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+        }
+
+        .cell.filled { 
+            background: linear-gradient(145deg, var(--neon), #0891b2);
+            box-shadow: 0 0 15px rgba(34, 211, 238, 0.4), inset 0 0 10px rgba(255,255,255,0.3);
+            border: none;
+        }
+
+        /* Мөр устгах эффект */
+        @keyframes flash {
+            0% { background: white; transform: scale(1.2); box-shadow: 0 0 30px white; z-index: 10; }
+            100% { background: var(--cell-empty); transform: scale(1); box-shadow: none; }
+        }
+        .clearing { animation: flash 0.4s ease-out forwards; }
+
+        #piece-dock { 
+            margin-top: auto; margin-bottom: 40px;
+            display: flex; gap: 12px; 
+            padding: 20px; background: var(--surface); 
+            border-radius: 24px; backdrop-filter: blur(15px);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .dock-slot { 
+            width: 95px; height: 95px; display: flex; 
+            align-items: center; justify-content: center; 
+            background: rgba(0,0,0,0.2); border-radius: 15px;
+            position: relative;
+        }
+
+        .piece { 
+            display: grid; position: absolute; z-index: 100;
+            touch-action: none; filter: drop-shadow(0 5px 15px rgba(0,0,0,0.3));
+        }
+
+        .p-cell { 
+            width: 22px; height: 22px; background: var(--neon); 
+            border-radius: 5px; margin: 1.5px;
+            background: linear-gradient(145deg, #67e8f9, var(--neon));
+            box-shadow: inset 0 0 6px rgba(255,255,255,0.5);
+        }
+        .p-empty { width: 22px; height: 22px; margin: 1.5px; }
+
+    </style>
+</head>
+<body>
+
+    <div id="header">
+        <div id="score">0</div>
+        <div id="high-score">BEST: 0</div>
+    </div>
+
+    <div id="grid"></div>
+
+    <div id="piece-dock">
+        <div class="dock-slot" id="slot-0"></div>
+        <div class="dock-slot" id="slot-1"></div>
+        <div class="dock-slot" id="slot-2"></div>
+    </div>
+
+    <script>
+        const gridEl = document.getElementById('grid');
+        const scoreEl = document.getElementById('score');
+        const bestEl = document.getElementById('high-score');
+        const boardSize = 10;
+        let board = Array(boardSize).fill().map(() => Array(boardSize).fill(0));
+        let score = 0;
+        let highScore = localStorage.getItem('blockHighScore') || 0;
+
+        const SHAPES = [
+            { grid: [[1,1],[1,1]], r: 2, c: 2 },
+            { grid: [[1,1,1]], r: 1, c: 3 },
+            { grid: [[1],[1],[1]], r: 3, c: 1 },
+            { grid: [[1,1,1],[0,1,0]], r: 2, c: 3 },
+            { grid: [[1,1],[1,0]], r: 2, c: 2 },
+            { grid: [[1,1,1,1]], r: 1, c: 4 },
+            { grid: [[1]], r: 1, c: 1 }
+        ];
+
+        function init() {
+            bestEl.innerText = `BEST: ${highScore}`;
+            gridEl.innerHTML = '';
+            for (let r = 0; r < boardSize; r++) {
+                for (let c = 0; c < boardSize; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.id = `c-${r}-${c}`;
+                    gridEl.appendChild(cell);
+                }
+            }
+            ['slot-0', 'slot-1', 'slot-2'].forEach(spawnPiece);
+        }
+
+        function spawnPiece(slotId) {
+            const slot = document.getElementById(slotId);
+            const shape = SHAPES[Math.floor(Math.random() * SHAPES.length)];
+            const piece = document.createElement('div');
+            piece.className = 'piece';
+            piece.style.gridTemplateColumns = `repeat(${shape.c}, 25px)`;
+            
+            shape.grid.forEach((row, rIdx) => row.forEach((v, cIdx) => {
+                const d = document.createElement('div');
+                d.className = v ? 'p-cell' : 'p-empty';
+                d.dataset.r = rIdx;
+                d.dataset.c = cIdx;
+                piece.appendChild(d);
+            }));
+
+            let startX, startY, grabR = 0, grabC = 0;
+
+            piece.addEventListener('touchstart', (e) => {
+                const touch = e.touches[0];
+                const target = e.target;
+                grabR = parseInt(target.dataset.r) || 0;
+                grabC = parseInt(target.dataset.c) || 0;
+                const rect = piece.getBoundingClientRect();
+                startX = touch.clientX - rect.left;
+                startY = touch.clientY - rect.top;
+                piece.style.transform = "scale(1.3)";
+                piece.style.opacity = "0.9";
+            }, { passive: false });
+
+            piece.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                const touch = e.touches[0];
+                piece.style.position = 'fixed';
+                piece.style.left = (touch.clientX - startX) + "px";
+                piece.style.top = (touch.clientY - startY - 70) + "px";
+            }, { passive: false });
+
+            piece.addEventListener('touchend', (e) => {
+                const touch = e.changedTouches[0];
+                const gridRect = gridEl.getBoundingClientRect();
+                const cellW = gridRect.width / 10;
+                const cellH = gridRect.height / 10;
+                const gridX = touch.clientX - gridRect.left;
+                const gridY = (touch.clientY - 70) - gridRect.top;
+
+                const col = Math.floor(gridX / cellW) - grabC;
+                const row = Math.floor(gridY / cellH) - grabR;
+
+                if (canPlace(shape, row, col)) {
+                    place(shape, row, col);
+                    checkLines();
+                    spawnPiece(slotId);
+                } else {
+                    piece.style.position = 'absolute';
+                    piece.style.left = "auto";
+                    piece.style.top = "auto";
+                    piece.style.transform = "scale(1)";
+                    piece.style.opacity = "1";
+                }
+            });
+
+            slot.innerHTML = '';
+            slot.appendChild(piece);
+        }
+
+        function canPlace(p, r, c) {
+            if (r < 0 || c < 0 || r + p.r > 10 || c + p.c > 10) return false;
+            for (let i = 0; i < p.r; i++)
+                for (let j = 0; j < p.c; j++)
+                    if (p.grid[i][j] && board[r+i][c+j]) return false;
+            return true;
+        }
+
+        function place(p, r, c) {
+            for (let i = 0; i < p.r; i++)
+                for (let j = 0; j < p.c; j++)
+                    if (p.grid[i][j]) board[r+i][c+j] = 1;
+            updateUI();
+        }
+
+        function updateUI() {
+            for (let r = 0; r < 10; r++)
+                for (let c = 0; c < 10; c++) {
+                    const cell = document.getElementById(`c-${r}-${c}`);
+                    if (!cell.classList.contains('clearing')) {
+                        cell.className = board[r][c] ? 'cell filled' : 'cell';
+                    }
+                }
+            scoreEl.innerText = score;
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('blockHighScore', highScore);
+                bestEl.innerText = `BEST: ${highScore}`;
+            }
+        }
+
+        function checkLines() {
+            let fullRows = [], fullCols = [];
+            for (let i = 0; i < 10; i++) if (board[i].every(v => v === 1)) fullRows.push(i);
+            for (let j = 0; j < 10; j++) {
+                let full = true;
+                for (let i = 0; i < 10; i++) if (!board[i][j]) full = false;
+                if (full) fullCols.push(j);
+            }
+
+            fullRows.forEach(r => {
+                board[r].fill(0);
+                for(let c=0; c<10; c++) triggerClearAnim(r, c);
+            });
+            fullCols.forEach(c => {
+                for(let r=0; r<10; r++) {
+                    board[r][c] = 0;
+                    triggerClearAnim(r, c);
+                }
+            });
+
+            if (fullRows.length > 0 || fullCols.length > 0) {
+                score += (fullRows.length + fullCols.length) * 100;
+                setTimeout(updateUI, 400);
+            }
+        }
+
+        function triggerClearAnim(r, c) {
+            const cell = document.getElementById(`c-${r}-${c}`);
+            cell.classList.add('clearing');
+            setTimeout(() => cell.classList.remove('clearing'), 400);
+        }
+
+        init();
+    </script>
+</body>
+</html>
